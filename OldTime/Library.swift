@@ -162,7 +162,7 @@ final class Journal {
         limited = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited
         denied = !Album.permitted && PHPhotoLibrary.authorizationStatus(for: .readWrite) != .notDetermined
         do {
-            let photos = try await Task.detached(priority: .userInitiated) {
+            let photos = try await Task.detached(priority: .userInitiated) { [weak self] in
                 try Album.read(all: all) { [weak self] n, total in
                     Task { @MainActor in
                         if self?.busy == true { self?.progress = (n, total) }
@@ -246,6 +246,14 @@ final class Journal {
     private enum RemovalError: LocalizedError {
         case changed
         var errorDescription: String? { "回忆已更新，请重新选择要删除的内容。" }
+    }
+
+    @discardableResult
+    func toggleFavorite(_ visit: Visit) async -> Bool {
+        guard !busy, var current = visits.first(where: { $0.id == visit.id }),
+              current.favorite == visit.favorite else { return false }
+        current.favorite.toggle()
+        return await save(current)
     }
 
     @discardableResult

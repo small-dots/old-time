@@ -362,6 +362,12 @@ struct Atlas: View {
                 guard let route = MemoryTour(visits: items, startingAt: current.id) else { return }
                 withAnimation(motion) { show(route) }
             }
+            .contextMenu {
+                Button(current.favorite ? "取消珍藏" : "珍藏", systemImage: current.favorite ? "heart.slash" : "heart") {
+                    Task { await journal.toggleFavorite(current) }
+                }.disabled(journal.busy)
+                Button("查看故事", systemImage: "book") { panel = .detail(current) }
+            }
             .offset(x: swipe)
             .opacity(1 - abs(swipe) / 500)
             .id(current.id)

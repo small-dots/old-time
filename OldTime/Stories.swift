@@ -6,17 +6,45 @@ struct VisitList: View {
     let entries: [Visit]
     var search = false
     @State private var query = ""
+    @State private var filter: MemoryFilter = .all
+
+    private var list: some View {
+        let live: [Visit]
+        switch title {
+        case "时光", "搜索回忆": live = journal.visits
+        case "珍藏": live = journal.visits.filter(\.favorite)
+        case "待整理": live = journal.visits.filter { $0.point == nil }
+        default:
+            let latest = Dictionary(uniqueKeysWithValues: journal.visits.map { ($0.id, $0) })
+            live = entries.compactMap { latest[$0.id] ?? latest[journal.replacementIDs[$0.id] ?? ""] }
+        }
+        let filtered = filter.apply(to: live, saved: journal.savedStories)
+        return MemoryRows(title: title, items: Timeline.filtered(filtered, year: nil, query: query),
+                          query: query, filter: $filter, showFilters: title == "时光" || search)
+    }
+
+    var body: some View {
+        if search { list.searchable(text: $query, prompt: "地点、年份或故事") }
+        else { list }
+    }
+}
+
+// Keep selection local so each checkmark tap doesn't rebuild a large filtered album.
+private struct MemoryRows: View {
+    @Environment(Journal.self) private var journal
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let title: String
+    let items: [Visit]
+    let query: String
+    @Binding var filter: MemoryFilter
+    let showFilters: Bool
     @State private var selecting = false
     @State private var selected = Set<String>()
     @State private var pending: Removal?
+    @State private var favoriteChange = 0
 
-    private var list: some View {
-        let latest = Dictionary(uniqueKeysWithValues: journal.visits.map { ($0.id, $0) })
-        let live = entries.compactMap { latest[$0.id] ?? latest[journal.replacementIDs[$0.id] ?? ""] }.filter {
-            (title != "珍藏" || $0.favorite) && (title != "待整理" || $0.point == nil)
-        }
-        let items = Timeline.filtered(live, year: nil, query: query)
-        return List(items) { item in
+    var body: some View {
+        List(items) { item in
             Group {
                 if selecting {
                     Button {
@@ -30,6 +58,13 @@ struct VisitList: View {
                     }.buttonStyle(.plain).accessibilityAddTraits(selected.contains(item.id) ? .isSelected : [])
                 } else {
                     NavigationLink(value: item) { row(item) }
+                        .swipeActions(edge: .leading) {
+                            Button(item.favorite ? "取消珍藏" : "珍藏", systemImage: item.favorite ? "heart.slash" : "heart.fill") {
+                                Task {
+                                    if await journal.toggleFavorite(item) { favoriteChange += 1 }
+                                }
+                            }.tint(Palette.accent).disabled(journal.busy)
+                        }
                         .swipeActions(allowsFullSwipe: false) {
                             Button("删除", systemImage: "trash", role: .destructive) {
                                 pending = Removal(visits: [item])
@@ -45,12 +80,32 @@ struct VisitList: View {
                                        systemImage: title == "珍藏" ? "heart" : "photo.on.rectangle")
             }
         }
-        .navigationTitle(title)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if showFilters {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("筛选回忆", selection: $filter) {
+                        ForEach(MemoryFilter.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }.pickerStyle(.segmented).disabled(selecting)
+                    if filter == .automatic {
+                        Text("仅显示自动整理且未改动的回忆，不含编辑过或珍藏过的内容。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(Palette.paper)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: favoriteChange)
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(selecting ? "完成" : "选择") {
-                    selected.removeAll()
-                    selecting.toggle()
+                    withAnimation(reduce ? nil : .snappy(duration: 0.22)) {
+                        selected.removeAll()
+                        selecting.toggle()
+                    }
                 }.disabled(items.isEmpty && !selecting)
             }
             if selecting {
@@ -62,6 +117,7 @@ struct VisitList: View {
             }
         }
         .onChange(of: query) { selected.removeAll() }
+        .onChange(of: filter) { selected.removeAll() }
         .onChange(of: journal.revision) { selected.removeAll() }
         .confirmRemoval($pending) { _ in selected.removeAll(); selecting = false }
     }
@@ -73,16 +129,18 @@ struct VisitList: View {
                     .clipShape(.rect(cornerRadius: 14))
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.heading).font(.headline).lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(item.heading).font(.headline).lineLimit(2)
+                    if item.favorite {
+                        Image(systemName: "heart.fill").font(.caption).foregroundStyle(Palette.accent)
+                            .transition(reduce ? .identity : .scale.combined(with: .opacity))
+                            .accessibilityLabel("已珍藏")
+                    }
+                }.animation(reduce ? nil : .spring(duration: 0.3), value: item.favorite)
                 Text(item.subtitle).foregroundStyle(.secondary).font(.caption).lineLimit(2)
                 if !item.note.isEmpty { Text(item.note).font(.subheadline).lineLimit(2) }
             }
         }.padding(.vertical, 4)
-    }
-
-    var body: some View {
-        if search { list.searchable(text: $query, prompt: "地点、年份或故事") }
-        else { list }
     }
 }
 
@@ -91,6 +149,7 @@ struct StoryDetail: View {
     let initial: Visit
     let locate: (Visit) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var pending: Removal?
     @State private var managing = false
     @State private var deleted = false
@@ -140,12 +199,11 @@ struct StoryDetail: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
-                    var update = item
-                    update.favorite.toggle()
-                    Task { await journal.save(update) }
+                    Task { await journal.toggleFavorite(item) }
                 } label: {
                     Image(systemName: item.favorite ? "heart.fill" : "heart")
                         .foregroundStyle(Palette.accent)
+                        .symbolEffect(.bounce, value: !reduce && item.favorite)
                 }.disabled(journal.busy).accessibilityLabel(item.favorite ? "取消珍藏" : "珍藏")
                 Menu {
                     Button("编辑回忆", systemImage: "square.and.pencil") { editing = true }
