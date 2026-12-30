@@ -1,0 +1,14 @@
+PRODUCT_BUNDLE_IDENTIFIER = com.smalldots.oldtime
+PRODUCT_NAME = OldTime
+CURRENT_PROJECT_VERSION = 1
+MARKETING_VERSION = 0.1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Old Time
+INFOPLIST_KEY_NSPhotoLibraryUsageDescription = 读取你授权的照片、拍摄时间和地点，在本机整理人生足迹。你可以只允许访问部分照片。
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait
+TARGETED_DEVICE_FAMILY = 1
+CODE_SIGN_STYLE = Automatic
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+INFOPLIST_FILE = Info.plist
