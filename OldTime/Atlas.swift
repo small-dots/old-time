@@ -30,6 +30,10 @@ struct Atlas: View {
     @State private var traveling = false
     @State private var cumulative = false
     @State private var playing = false
+    @State private var tour: MemoryTour?
+    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.28)))
+    private var swipe: CGFloat = 0
+    @State private var forward = true
     @State private var anniversaries = [Visit]()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -48,6 +52,9 @@ struct Atlas: View {
         if let selected, let replacement = journal.replacementIDs[selected] {
             self.selected = replacement
         }
+        if let tour, reset || tour.current != selected || !Set(tour.stops).isSubset(of: Set(items.map(\.id))) {
+            self.tour = nil
+        }
         if current == nil || reset {
             selected = journal.demo && year == nil && items.contains(where: { $0.id == "west" }) ? "west" : items.first?.id
             focus = false
@@ -57,6 +64,11 @@ struct Atlas: View {
     }
 
     private func choose(_ visit: Visit) {
+        tour = nil
+        center(visit)
+    }
+
+    private func center(_ visit: Visit) {
         playing = false
         if !items.contains(where: { $0.id == visit.id }) {
             traveling = false
@@ -72,8 +84,44 @@ struct Atlas: View {
     }
 
     private func step(_ offset: Int) {
+        if var route = tour {
+            guard route.stops.indices.contains(route.index + offset) else { return }
+            route.move(to: route.index + offset)
+            show(route, forward: offset > 0)
+            return
+        }
         guard let idx = items.firstIndex(where: { $0.id == selected }), items.count > 1 else { return }
+        forward = offset > 0
         choose(items[(idx + offset + items.count) % items.count])
+    }
+
+    private func show(_ route: MemoryTour, forward: Bool = true) {
+        guard let visit = items.first(where: { $0.id == route.current }) else { tour = nil; return }
+        self.forward = forward
+        tour = route
+        center(visit)
+    }
+
+    private func toggleTour() {
+        guard var route = tour else { return }
+        if route.running {
+            route.pause()
+            tour = route
+        } else {
+            route.resume()
+            show(route)
+        }
+    }
+
+    private func playTour() async {
+        guard var route = tour, route.running else { return }
+        do {
+            try await Task.sleep(for: .seconds(MemoryTour.duration * (1 - route.progress(at: Date()))))
+        } catch { return }
+        guard !Task.isCancelled, route == tour, scenePhase == .active, panel == nil else { return }
+        route.advance()
+        if route.finished { tour = route }
+        else { show(route) }
     }
 
     var body: some View {
@@ -114,8 +162,9 @@ struct Atlas: View {
                 if i + 2 == years.count { playing = false }
             }
         }
-        .onChange(of: panel?.id) { if panel != nil { playing = false } }
-        .onChange(of: scenePhase) { if scenePhase != .active { playing = false } }
+        .task(id: tour) { await playTour() }
+        .onChange(of: panel?.id) { if panel != nil { playing = false; tour?.pause() } }
+        .onChange(of: scenePhase) { if scenePhase != .active { playing = false; tour?.pause() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             anniversaries = Timeline.anniversaries(journal.visits)
         }
@@ -163,21 +212,27 @@ struct Atlas: View {
             Capsule().fill(Palette.ink.opacity(0.22)).frame(width: 32, height: 4)
                 .frame(maxWidth: .infinity).frame(height: 24)
                 .contentShape(Rectangle())
-                .onTapGesture { withAnimation(motion) { compact.toggle() } }
+                .onTapGesture { withAnimation(motion) { tour = nil; compact.toggle() } }
                 .accessibilityLabel("展开或收起回忆卡片").accessibilityAddTraits(.isButton)
             if height > 170 {
                 preview.frame(maxHeight: .infinity).clipped()
             } else {
                 Spacer(minLength: 0)
             }
-            MemoryBar(selection: barSelection) { destination in
-                switch destination {
-                case .map: focus = false; camera = UUID()
-                case .timeline: panel = .list("时光", journal.visits)
-                case .favorites: panel = .list("珍藏", journal.visits.filter(\.favorite))
+            if let tour {
+                TourControls(tour: tour, step: step, toggle: toggleTour) {
+                    withAnimation(motion) { self.tour = nil }
                 }
-            } add: {
-                panel = .add
+            } else {
+                MemoryBar(selection: barSelection) { destination in
+                    switch destination {
+                    case .map: focus = false; camera = UUID()
+                    case .timeline: panel = .list("时光", journal.visits)
+                    case .favorites: panel = .list("珍藏", journal.visits.filter(\.favorite))
+                    }
+                } add: {
+                    panel = .add
+                }
             }
         }.simultaneousGesture(slide)
     }
@@ -193,6 +248,7 @@ struct Atlas: View {
         withAnimation(motion) {
             traveling = active
             compact = false
+            tour = nil
             year = active ? (year ?? years.first) : nil
             if !active { cumulative = false }
             refresh(reset: true)
@@ -260,17 +316,24 @@ struct Atlas: View {
 
     private var slide: some Gesture {
         DragGesture(minimumDistance: 12)
+            .updating($swipe) { value, state, _ in
+                let delta = value.translation
+                guard !reduce, !compact, items.count > 1, abs(delta.width) > abs(delta.height) else { return }
+                state = max(-90, min(90, delta.width * 0.55))
+            }
             .updating($drag) { value, state, _ in
                 if abs(value.translation.height) > abs(value.translation.width) { state = value.translation.height }
             }
             .onEnded { value in
                 let dy = value.translation.height, dx = value.translation.width
                 if abs(dx) > abs(dy) {
-                    if abs(dx) > 40 && !compact { step(dx < 0 ? 1 : -1) }
+                    if !compact, abs(dx) > 40 || (abs(dx) > 20 && abs(value.predictedEndTranslation.width) > 110) {
+                        step(dx < 0 ? 1 : -1)
+                    }
                 } else if dy < -55 && !compact, let current {
                     panel = .detail(current)
                 } else if abs(dy) > 28 {
-                    withAnimation(motion) { compact = dy > 0 }
+                    withAnimation(motion) { tour = nil; compact = dy > 0 }
                 }
             }
     }
@@ -294,28 +357,17 @@ struct Atlas: View {
 
     @ViewBuilder private var preview: some View {
         if let current, let cover = current.photos.first {
-            Button { panel = .detail(current) } label: {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(current.heading).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                            Label(current.subtitle, systemImage: "mappin.and.ellipse")
-                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        StoryDisclosure()
-                    }
-                    Picture(photo: cover).clipShape(.rect(cornerRadius: 12))
-                        .overlay(alignment: .bottomTrailing) {
-                            if current.photos.count > 1 {
-                                Label("\(current.photos.count)", systemImage: "photo.stack")
-                                    .font(.caption.weight(.medium)).foregroundStyle(.white)
-                                    .padding(7).background(.black.opacity(0.6), in: .rect(cornerRadius: 7))
-                                    .padding(8).accessibilityLabel("\(current.photos.count) 张照片")
-                            }
-                        }
-                }.id(current.id).transition(.opacity)
-            }.buttonStyle(.plain).accessibilityHint("左右滑动切换地点，上滑查看故事")
+            MemoryCard(visit: current, cover: cover, touring: tour != nil, canTour: items.count > 1,
+                       open: { panel = .detail(current) }) {
+                guard let route = MemoryTour(visits: items, startingAt: current.id) else { return }
+                withAnimation(motion) { show(route) }
+            }
+            .offset(x: swipe)
+            .opacity(1 - abs(swipe) / 500)
+            .id(current.id)
+            .transition(reduce ? .opacity : .push(from: forward ? .trailing : .leading))
+            .accessibilityAction(named: "上一段回忆") { step(-1) }
+            .accessibilityAction(named: "下一段回忆") { step(1) }
         } else if journal.busy { ScanProgress() }
         else {
             VStack(spacing: 8) {
