@@ -16,8 +16,12 @@ struct MemoryCard: View {
                         Text(visit.heading)
                             .font(.system(.title2, design: .serif).weight(.semibold))
                             .foregroundStyle(Palette.ink).lineLimit(1)
-                        Label(visit.subtitle, systemImage: "mappin.and.ellipse")
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        ViewThatFits(in: .horizontal) {
+                            Label(visit.subtitle, systemImage: "mappin.and.ellipse").fixedSize()
+                            Text(visit.subtitle).font(.footnote).lineLimit(1)
+                                .minimumScaleFactor(0.85).truncationMode(.middle)
+                        }
+                        .font(.subheadline).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }

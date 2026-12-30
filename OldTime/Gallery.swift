@@ -11,7 +11,7 @@ struct Gallery: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var zoomed = false
     @State private var toolsVisible = true
-    @GestureState private var pull: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.26))) private var pull: CGFloat = 0
 
     private var photos: [Photo] { visit.photos }
     private var showTools: Bool { toolsVisible || voiceOver }
@@ -24,9 +24,13 @@ struct Gallery: View {
                 Color.black.ignoresSafeArea()
                 TabView(selection: $index) {
                     ForEach(photos.indices, id: \.self) { n in
-                        LargePicture(photo: photos[n], active: n == index,
-                                     bottomInset: showTools && photos.count > 1 ? 90 : 0, zoomed: $zoomed) {
-                            withAnimation(motion) { toolsVisible.toggle() }
+                        Group {
+                            if abs(n - index) <= 1 {
+                                LargePicture(photo: photos[n], active: n == index,
+                                             bottomInset: showTools && photos.count > 1 ? 90 : 0, zoomed: $zoomed) {
+                                    withAnimation(motion) { toolsVisible.toggle() }
+                                }
+                            } else { Color.black }
                         }.tag(n)
                     }
                 }
@@ -154,7 +158,11 @@ struct LargePicture: View {
 
     var body: some View {
         ZStack {
-            if let image { ZoomPhoto(image: image, active: active, zoomed: $zoomed, toggleTools: toggleTools) }
+            if let image {
+                ZoomPhoto(image: image, active: active, zoomed: $zoomed, toggleTools: toggleTools)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("照片").accessibilityAddTraits(.isImage)
+            }
             else { Color.clear.contentShape(Rectangle()).onTapGesture(perform: toggleTools) }
             if let issue {
                 VStack(spacing: 12) {

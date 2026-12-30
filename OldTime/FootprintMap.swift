@@ -55,19 +55,25 @@ final class PrintView: MKAnnotationView {
         imageBox.image = nil
     }
 
-    func configure(_ visit: Visit, total: Int, active: Bool) {
+    func configure(_ visit: Visit, total: Int, active: Bool, animated: Bool = false) {
         load?.cancel()
-        imageBox.image = UIImage(systemName: "photo")
+        if !animated { imageBox.image = UIImage(systemName: "photo") }
         count.text = total > 999 ? "999+" : "\(total)"
         count.frame = CGRect(x: 39, y: -6, width: max(20, count.intrinsicContentSize.width + 10), height: 20)
         count.isHidden = total < 2
         accessibilityLabel = "\(visit.heading)，\(total) 张照片"
-        style(active, animated: false)
+        style(active, animated: animated)
         if let cover = visit.photos.first {
             load = Task { [weak self] in
                 let image = await Images.load(cover, pixels: 200)
-                guard !Task.isCancelled, let image else { return }
-                self?.imageBox.image = image
+                guard !Task.isCancelled, let self else { return }
+                let picture = image ?? UIImage(systemName: "photo")
+                if animated && !UIAccessibility.isReduceMotionEnabled {
+                    UIView.transition(with: imageBox, duration: 0.2,
+                                      options: [.transitionCrossDissolve, .beginFromCurrentState]) {
+                        self.imageBox.image = picture
+                    }
+                } else { imageBox.image = picture }
             }
         }
     }
@@ -140,6 +146,7 @@ struct FootprintMap: UIViewRepresentable {
                     view.style(id == selected, animated: true)
                 }
             }
+            model.refreshClusters(previous: old.selected)
         }
         guard model.camera != camera else { return }
         let animate = model.camera != nil && !UIAccessibility.isReduceMotionEnabled
@@ -158,6 +165,7 @@ struct FootprintMap: UIViewRepresentable {
         var version: UUID?
         var camera: UUID?
         var pins: [String: VisitPin] = [:]
+        private let clusters = NSHashTable<PrintView>.weakObjects()
         init(_ parent: FootprintMap) { self.parent = parent }
 
         func fit(_ annotations: [VisitPin], on map: MKMapView, animated: Bool) {
@@ -178,15 +186,31 @@ struct FootprintMap: UIViewRepresentable {
             if let cluster { members = cluster.memberAnnotations.compactMap { $0 as? VisitPin } }
             else if let pin = annotation as? VisitPin { members = [pin] }
             else { return nil }
-            let active = members.first { $0.item.id == parent.selected }
-            guard let cover = active ?? members.max(by: {
-                ($0.item.date ?? .distantPast) < ($1.item.date ?? .distantPast)
-            }) else { return nil }
             let identifier = cluster == nil ? "visit" : "group"
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier, for: annotation) as! PrintView
             view.clusteringIdentifier = cluster == nil ? "nearby" : nil
-            view.configure(cover.item, total: members.reduce(0) { $0 + $1.item.photos.count }, active: active != nil)
+            if cluster != nil { clusters.add(view) }
+            configure(view, members: members, animated: false)
             return view
+        }
+
+        // A selection change alone doesn't cause MapKit to dequeue a new cluster.
+        func refreshClusters(previous: String?) {
+            for view in clusters.allObjects where view.superview != nil {
+                guard let cluster = view.annotation as? MKClusterAnnotation else { continue }
+                let members = cluster.memberAnnotations.compactMap { $0 as? VisitPin }
+                guard members.contains(where: { $0.item.id == previous || $0.item.id == parent.selected }) else { continue }
+                configure(view, members: members, animated: true)
+            }
+        }
+
+        private func configure(_ view: PrintView, members: [VisitPin], animated: Bool) {
+            let active = members.first { $0.item.id == parent.selected }
+            guard let cover = active ?? members.max(by: {
+                ($0.item.date ?? .distantPast) < ($1.item.date ?? .distantPast)
+            }) else { return }
+            view.configure(cover.item, total: members.reduce(0) { $0 + $1.item.photos.count },
+                           active: active != nil, animated: animated)
         }
 
         func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
