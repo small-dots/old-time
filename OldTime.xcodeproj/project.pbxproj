@@ -1,46 +1,184 @@
 // !$*UTF8*$!
 {
-  archiveVersion = 1;
-  classes = {};
-  objectVersion = 77;
-  objects = {
-    001000000000000000000001 = {
-      isa = PBXProject;
-      attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1640; };
-      buildConfigurationList = 001000000000000000000002;
-      developmentRegion = "zh-Hans";
-      knownRegions = ("zh-Hans",en,Base);
-      mainGroup = 001000000000000000000003;
-      preferredProjectObjectVersion = 77;
-      productRefGroup = 001000000000000000000004;
-      targets = (001000000000000000000005);
-    };
-    001000000000000000000002 = { isa = XCConfigurationList; buildConfigurations = (001000000000000000000011,001000000000000000000012); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-    001000000000000000000003 = { isa = PBXGroup; children = (001000000000000000000016,001000000000000000000006,001000000000000000000004); sourceTree = "<group>"; };
-    001000000000000000000004 = { isa = PBXGroup; children = (001000000000000000000007); name = Products; sourceTree = "<group>"; };
-    001000000000000000000005 = {
-      isa = PBXNativeTarget;
-      buildConfigurationList = 001000000000000000000008;
-      buildPhases = (001000000000000000000009,001000000000000000000010,001000000000000000000015);
-      buildRules = ();
-      dependencies = ();
-      fileSystemSynchronizedGroups = (001000000000000000000006);
-      name = OldTime;
-      productName = OldTime;
-      productReference = 001000000000000000000007;
-      productType = "com.apple.product-type.application";
-    };
-    001000000000000000000006 = { isa = PBXFileSystemSynchronizedRootGroup; path = OldTime; sourceTree = "<group>"; };
-    001000000000000000000007 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = OldTime.app; sourceTree = BUILT_PRODUCTS_DIR; };
-    001000000000000000000008 = { isa = XCConfigurationList; buildConfigurations = (001000000000000000000013,001000000000000000000014); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-    001000000000000000000009 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-    001000000000000000000010 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-    001000000000000000000015 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-    001000000000000000000011 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG"; ENABLE_TESTABILITY = YES; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; }; name = Debug; };
-    001000000000000000000012 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; }; name = Release; };
-    001000000000000000000013 = { isa = XCBuildConfiguration; baseConfigurationReference = 001000000000000000000016; buildSettings = {}; name = Debug; };
-    001000000000000000000014 = { isa = XCBuildConfiguration; baseConfigurationReference = 001000000000000000000016; buildSettings = {}; name = Release; };
-    001000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
-  };
-  rootObject = 001000000000000000000001;
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXFileReference section */
+		001000000000000000000007 /* OldTime.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = OldTime.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		001000000000000000000016 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		001000000000000000000006 /* OldTime */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OldTime;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		001000000000000000000010 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		001000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				001000000000000000000016 /* App.xcconfig */,
+				001000000000000000000006 /* OldTime */,
+				001000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		001000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				001000000000000000000007 /* OldTime.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		001000000000000000000005 /* OldTime */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 001000000000000000000008 /* Build configuration list for PBXNativeTarget "OldTime" */;
+			buildPhases = (
+				001000000000000000000009 /* Sources */,
+				001000000000000000000010 /* Frameworks */,
+				001000000000000000000015 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				001000000000000000000006 /* OldTime */,
+			);
+			name = OldTime;
+			productName = OldTime;
+			productReference = 001000000000000000000007 /* OldTime.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		001000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1640;
+			};
+			buildConfigurationList = 001000000000000000000002 /* Build configuration list for PBXProject "OldTime" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = 001000000000000000000003;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 001000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				001000000000000000000005 /* OldTime */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		001000000000000000000015 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		001000000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		001000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		001000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		001000000000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 001000000000000000000016 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		001000000000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 001000000000000000000016 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		001000000000000000000002 /* Build configuration list for PBXProject "OldTime" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				001000000000000000000011 /* Debug */,
+				001000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		001000000000000000000008 /* Build configuration list for PBXNativeTarget "OldTime" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				001000000000000000000013 /* Debug */,
+				001000000000000000000014 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 001000000000000000000001 /* Project object */;
 }
