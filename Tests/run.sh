@@ -2,9 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build
-for test in Domain Backup Metadata; do
+for test in Domain Backup Metadata Location PhotoIssue Removal; do
   sources=(OldTime/Domain.swift)
   case "$test" in
+    Removal) sources+=(OldTime/Removal.swift) ;;
+    PhotoIssue) sources+=(OldTime/PhotoIssue.swift) ;;
+    Location) sources+=(OldTime/CurrentLocation.swift) ;;
     Backup) sources+=(OldTime/Backup.swift) ;;
     Metadata) sources+=(OldTime/PhotoMetadata.swift) ;;
   esac

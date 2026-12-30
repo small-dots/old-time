@@ -45,8 +45,11 @@ struct Atlas: View {
         if years.isEmpty { traveling = false; playing = false }
         if traveling && year == nil { year = years.first }
         items = Timeline.mapped(journal.visits, through: year, cumulative: cumulative)
+        if let selected, let replacement = journal.replacementIDs[selected] {
+            self.selected = replacement
+        }
         if current == nil || reset {
-            selected = journal.demo && year == nil ? "west" : items.first?.id
+            selected = journal.demo && year == nil && items.contains(where: { $0.id == "west" }) ? "west" : items.first?.id
             focus = false
             camera = UUID()
         }
@@ -75,15 +78,14 @@ struct Atlas: View {
 
     var body: some View {
         GeometryReader { geo in
-            let height = min(300, geo.size.height * 0.415)
-            let dockHeight = traveling ? min(284, geo.size.height * 0.46) : min(height, max(102, (compact ? 102 : height) - drag))
+            let height = min(318, geo.size.height * 0.44)
+            let dockHeight = traveling ? min(284, geo.size.height * 0.46) : min(height, max(114, (compact ? 114 : height) - drag))
             ZStack(alignment: .bottom) {
                 FootprintMap(visits: items, version: revision, year: year, cumulative: cumulative, selected: selected,
-                             camera: camera, focus: focus, choose: choose,
+                             camera: camera, focus: focus, topInset: geo.safeAreaInsets.top, choose: choose,
                              group: { panel = .list("这里的回忆", $0) })
-                    .padding(.bottom, dockHeight - 17)
+                    .padding(.bottom, dockHeight - 10)
                     .ignoresSafeArea(edges: .top)
-                    .overlay(alignment: .top) { mapTools.padding(.horizontal, 18).padding(.top, 9) }
                 Group {
                     if traveling {
                         playbackDock
@@ -93,12 +95,14 @@ struct Atlas: View {
                 }
                 .padding(.horizontal, 19).padding(.bottom, 7)
                 .frame(height: dockHeight)
-                .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 29, topTrailingRadius: 29))
+                .background(Palette.paper, in: UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14))
                 .background(alignment: .bottom) {
-                    Rectangle().fill(.background).frame(height: 15).ignoresSafeArea(edges: .bottom)
+                    Rectangle().fill(Palette.paper).frame(height: 15).ignoresSafeArea(edges: .bottom)
                 }
             }
         }
+        .overlay(alignment: .top) { mapTools }
+        .background(Palette.paper.ignoresSafeArea())
         .task { refresh(reset: true) }
         .task(id: playing) {
             guard playing else { return }
@@ -136,7 +140,7 @@ struct Atlas: View {
                 .toolbar {
                     if route.id != "add" {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("关闭") { panel = nil }
+                            Button("关闭", systemImage: "xmark") { panel = nil }.labelStyle(.iconOnly)
                         }
                     }
                 }
@@ -144,7 +148,7 @@ struct Atlas: View {
         }
         .overlay {
             if journal.busy, !journal.visits.isEmpty {
-                ScanProgress().padding(20).frame(maxWidth: 290).background(.regularMaterial, in: .rect(cornerRadius: 22))
+                ScanProgress().padding(20).frame(maxWidth: 290).background(Palette.paper, in: .rect(cornerRadius: 10))
             }
         }
     }
@@ -156,14 +160,25 @@ struct Atlas: View {
 
     private func standardDock(height: CGFloat) -> some View {
         VStack(spacing: 8) {
-            Capsule().fill(.tertiary).frame(width: 38, height: 5)
+            Capsule().fill(Palette.ink.opacity(0.22)).frame(width: 32, height: 4)
                 .frame(maxWidth: .infinity).frame(height: 24)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation(motion) { compact.toggle() } }
                 .accessibilityLabel("展开或收起回忆卡片").accessibilityAddTraits(.isButton)
-            if height > 140 { preview.frame(maxHeight: .infinity).clipped() }
-            Spacer(minLength: 0)
-            tabs
+            if height > 170 {
+                preview.frame(maxHeight: .infinity).clipped()
+            } else {
+                Spacer(minLength: 0)
+            }
+            MemoryBar(selection: barSelection) { destination in
+                switch destination {
+                case .map: focus = false; camera = UUID()
+                case .timeline: panel = .list("时光", journal.visits)
+                case .favorites: panel = .list("珍藏", journal.visits.filter(\.favorite))
+                }
+            } add: {
+                panel = .add
+            }
         }.simultaneousGesture(slide)
     }
 
@@ -188,7 +203,7 @@ struct Atlas: View {
         let index = years.firstIndex(of: year ?? 0) ?? 0
         return VStack(spacing: 8) {
             HStack {
-                Text(String(year ?? 0)).font(.system(.largeTitle, design: .rounded).bold())
+                Text(String(year ?? 0)).font(.system(.largeTitle, design: .serif).bold())
                     .contentTransition(.numericText())
                 Spacer()
                 Picker("范围", selection: $cumulative) {
@@ -197,7 +212,7 @@ struct Atlas: View {
                 }.pickerStyle(.segmented).frame(maxWidth: 138)
                     .onChange(of: cumulative) { playing = false; refresh(reset: true) }
                 Button { travel(false) } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
+                    Image(systemName: "xmark").font(.body.weight(.medium)).foregroundStyle(Palette.ink)
                         .frame(width: 44, height: 44)
                 }.accessibilityLabel("退出时间旅行")
             }
@@ -212,7 +227,7 @@ struct Atlas: View {
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        StoryDisclosure()
                     }
                 }.buttonStyle(.plain)
             }
@@ -261,51 +276,20 @@ struct Atlas: View {
     }
 
     private var mapTools: some View {
-        VStack(spacing: 9) {
-            HStack(spacing: 10) {
-                Button { panel = .search } label: {
-                    Label(journal.demo ? "杭州 · 西湖" : "搜索回忆", systemImage: "magnifyingglass")
-                        .font(.headline).padding(.horizontal, 16).frame(height: 46)
-                }.glass()
-                Spacer()
-                Button {
-                    panel = .stats
-                } label: { Image(systemName: "chart.bar.fill").frame(width: 46, height: 46) }
-                    .glass().accessibilityLabel("足迹统计")
-                Menu {
-                    Button { travel(true) } label: {
-                        Label("时间旅行", systemImage: "play.circle")
-                    }.disabled(years.isEmpty)
-                    Button("所有年份") { travel(false) }
-                    ForEach(years.reversed(), id: \.self) { key in
-                        Button("\(String(key)) 年") { playing = false; year = key; refresh(reset: true) }
-                    }
-                } label: {
-                    if let year { Text(String(year)).padding(.horizontal, 11).frame(height: 46) }
-                    else { Image(systemName: "slider.horizontal.3").frame(width: 46, height: 46) }
-                }.glass().accessibilityLabel("按年份筛选")
-            }
-            if !traveling {
-                HStack {
-                    if journal.demo {
-                        Button("退出示例") { journal.ready = false; journal.demo = false; journal.visits = [] }
-                            .font(.subheadline.bold()).padding(.horizontal, 12).frame(height: 38).glass()
-                    } else if !anniversaries.isEmpty {
-                        Button { panel = .list("那年今日", anniversaries) } label: {
-                            Label("那年今日", systemImage: "calendar")
-                                .font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(height: 38)
-                        }.glass()
-                    }
-                    Spacer()
-                    if years.count > 1 {
-                        Button { travel(true) } label: {
-                            Label("时间旅行", systemImage: "play.circle.fill")
-                                .font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(height: 38)
-                        }.glass()
-                    }
-                }
-            }
-        }
+        AtlasHeader(demo: journal.demo, hasAnniversary: !anniversaries.isEmpty,
+                    year: year, years: years, exitDemo: {
+            playing = false
+            journal.ready = false
+            journal.demo = false
+            journal.visits = []
+        }, anniversary: { panel = .list("那年今日", anniversaries) },
+           search: { panel = .search }, statistics: { panel = .stats },
+           travel: { travel(true) }, filter: { key in
+            guard let key else { travel(false); return }
+            playing = false
+            year = key
+            refresh(reset: true)
+        })
     }
 
     @ViewBuilder private var preview: some View {
@@ -314,14 +298,22 @@ struct Atlas: View {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(current.heading).font(.title2.bold()).lineLimit(1)
+                            Text(current.heading).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                             Label(current.subtitle, systemImage: "mappin.and.ellipse")
                                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        StoryDisclosure()
                     }
-                    Picture(photo: cover).clipShape(.rect(cornerRadius: 17))
+                    Picture(photo: cover).clipShape(.rect(cornerRadius: 12))
+                        .overlay(alignment: .bottomTrailing) {
+                            if current.photos.count > 1 {
+                                Label("\(current.photos.count)", systemImage: "photo.stack")
+                                    .font(.caption.weight(.medium)).foregroundStyle(.white)
+                                    .padding(7).background(.black.opacity(0.6), in: .rect(cornerRadius: 7))
+                                    .padding(8).accessibilityLabel("\(current.photos.count) 张照片")
+                            }
+                        }
                 }.id(current.id).transition(.opacity)
             }.buttonStyle(.plain).accessibilityHint("左右滑动切换地点，上滑查看故事")
         } else if journal.busy { ScanProgress() }
@@ -336,38 +328,19 @@ struct Atlas: View {
         }
     }
 
-    private var tabs: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 0) {
-                tab("足迹", "map.fill", active: true) { focus = false; camera = UUID() }
-                tab("时光", "clock") { panel = .list("时光", journal.visits) }
-                tab("珍藏", "heart") { panel = .list("珍藏", journal.visits.filter(\.favorite)) }
-            }
-            .padding(4).background(.background, in: Capsule()).shadow(color: .black.opacity(0.08), radius: 7)
-            Button { panel = .add } label: {
-                Image(systemName: "plus").font(.title2.weight(.medium)).foregroundStyle(.white)
-                    .frame(width: 59, height: 59).background(.blue, in: Circle())
-            }.accessibilityLabel("新建回忆")
-        }
-    }
-
-    private func tab(_ title: String, _ symbol: String, active: Bool = false,
-                     action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 20, weight: .medium))
-                Text(title).font(.caption2.weight(.medium))
-            }.frame(maxWidth: .infinity).frame(height: 50)
-                .foregroundStyle(active ? Color.blue : Color.primary)
-                .background(active ? Color.blue.opacity(0.1) : Color.clear, in: Capsule())
+    private var barSelection: MemoryBar.Destination {
+        switch panel {
+        case .list("时光", _): .timeline
+        case .list("珍藏", _): .favorites
+        default: .map
         }
     }
 }
 
-extension View {
-    func glass() -> some View {
-        foregroundStyle(.primary)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 7, y: 3)
+private struct StoryDisclosure: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Palette.accent).frame(width: 30, height: 30)
+            .background(Palette.accent.opacity(0.09), in: Circle()).accessibilityHidden(true)
     }
 }

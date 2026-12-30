@@ -17,6 +17,15 @@ final class JournalEntry {
     @Attribute(.unique) var key: String
     var payload: Data
 
+    // Reserved key outside both UUID and scan- identifiers. Keep this in the same
+    // SwiftData transaction as story edits, without changing the existing schema.
+    static let exclusionKey = "album-exclusions-v1"
+
+    init(exclusions: Set<String>) throws {
+        key = Self.exclusionKey
+        payload = try JSONEncoder().encode(exclusions)
+    }
+
     init(_ visit: Visit) throws {
         key = visit.id
         payload = try JSONEncoder().encode(visit)
@@ -81,6 +90,8 @@ final class Journal {
     var denied = false
     var revision = UUID()
     private var shots = [Shot]()
+    private var excluded = Set<String>()
+    private(set) var replacementIDs = [String: String]()
     private var entries = [Visit]()
     private var context: ModelContext?
     private var container: ModelContainer?
@@ -123,8 +134,12 @@ final class Journal {
             let db = try ModelContainer(for: JournalEntry.self, configurations: config)
             container = db
             let context = ModelContext(db)
-            entries = try context.fetch(FetchDescriptor<JournalEntry>()).map {
-                try JSONDecoder().decode(Visit.self, from: $0.payload)
+            entries = try context.fetch(FetchDescriptor<JournalEntry>()).compactMap { row in
+                if row.key == JournalEntry.exclusionKey {
+                    excluded = try JSONDecoder().decode(Set<String>.self, from: row.payload)
+                    return nil
+                }
+                return try JSONDecoder().decode(Visit.self, from: row.payload)
             }
             self.context = context
             guard UserDefaults.standard.bool(forKey: "didOpen") || !entries.isEmpty else { return }
@@ -163,12 +178,74 @@ final class Journal {
     }
 
     private func rebuild() async {
-        let source = shots, saved = entries
+        let source = shots, saved = entries, omitted = excluded
         let groups = await Task.detached(priority: .userInitiated) {
-            Timeline.build(source, edits: saved)
+            Timeline.build(source, edits: saved, excluding: omitted)
         }.value
         visits = groups
         revision = UUID()
+    }
+
+    func remove(_ action: Removal) async throws {
+        guard !busy else { throw Backup.Failure.busy }
+        let keys = Set(action.visits.map(\.id))
+        let current = visits.filter { keys.contains($0.id) }
+        guard !action.removed.isEmpty, !keys.isEmpty, current.count == action.visits.count,
+              Set(current) == Set(action.visits) else { throw RemovalError.changed }
+        if demo {
+            visits = visits.compactMap { keys.contains($0.id) ? action.remainder : $0 }
+            revision = UUID()
+            return
+        }
+        guard let context else { throw RemovalError.changed }
+        busy = true
+        defer { busy = false }
+        let next = excluded.union(action.removed.compactMap(\.assetID))
+        var saved = entries.filter { !keys.contains($0.id) }
+        if let kept = action.remainder { saved.append(kept) }
+        do {
+            let rows = try context.fetch(FetchDescriptor<JournalEntry>())
+            for row in rows where keys.contains(row.key) {
+                if let kept = action.remainder, kept.id == row.key {
+                    row.payload = try JSONEncoder().encode(kept)
+                } else {
+                    context.delete(row)
+                }
+            }
+            if let kept = action.remainder, !entries.contains(where: { $0.id == kept.id }) {
+                context.insert(try JournalEntry(kept))
+            }
+            if next != excluded {
+                if let row = rows.first(where: { $0.key == JournalEntry.exclusionKey }) {
+                    row.payload = try JSONEncoder().encode(next)
+                } else {
+                    context.insert(try JournalEntry(exclusions: next))
+                }
+            }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        if let kept = action.remainder, let old = action.visits.first, old.id != kept.id {
+            replacementIDs[old.id] = kept.id
+        }
+        entries = saved
+        excluded = next
+        await rebuild()
+
+        let retained = Set(saved.flatMap { $0.photos.compactMap(\.fileName) })
+        for name in action.fileNames.subtracting(retained) where UUID(uuidString: name) != nil {
+            let url = Files.root.appending(path: name)
+            do { try FileManager.default.removeItem(at: url) }
+            catch CocoaError.fileNoSuchFile { continue }
+            catch { self.error = "记录已删除，但有独立副本未能清理。" }
+        }
+    }
+
+    private enum RemovalError: LocalizedError {
+        case changed
+        var errorDescription: String? { "回忆已更新，请重新选择要删除的内容。" }
     }
 
     @discardableResult

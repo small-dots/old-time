@@ -89,9 +89,9 @@ enum Timeline {
     }
 
     // Compare to the first shot so a long walk cannot become one drifting cluster.
-    static func build(_ shots: [Shot], edits: [Visit], calendar: Calendar = .current) -> [Visit] {
+    static func build(_ shots: [Shot], edits: [Visit], excluding: Set<String> = [], calendar: Calendar = .current) -> [Visit] {
         var claimed = Set(edits.flatMap { $0.photos.compactMap(\.assetID) })
-        let sorted = shots.filter { claimed.insert($0.id).inserted }
+        let sorted = shots.filter { !excluding.contains($0.id) && claimed.insert($0.id).inserted }
             .sorted { ($0.date ?? .distantPast, $0.id) < ($1.date ?? .distantPast, $1.id) }
         var groups = [Visit]()
         var previous: Date?

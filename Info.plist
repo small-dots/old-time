@@ -8,7 +8,7 @@
             <key>UTTypeIdentifier</key>
             <string>com.smalldots.oldtime.backup</string>
             <key>UTTypeDescription</key>
-            <string>Old Time 本地备份</string>
+            <string>我怕忘记 本地备份</string>
             <key>UTTypeConformsTo</key>
             <array><string>public.data</string></array>
             <key>UTTypeTagSpecification</key>

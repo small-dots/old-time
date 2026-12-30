@@ -11,6 +11,9 @@ struct Editor: View {
     @State private var selection = [PhotosPickerItem]()
     @State private var keep = false
     @State private var working = false
+    @StateObject private var location = CurrentLocation()
+    @State private var manualPoint = false
+    @State private var placeEdited = false
     @State private var picking = false
     @State private var warning: String?
 
@@ -39,14 +42,25 @@ struct Editor: View {
                                 Button {
                                     draft.photos = [pic]
                                     draft.date = item.date
-                                    draft.point = item.point
-                                    draft.place = item.place
-                                    draft.region = item.region
+                                    if !manualPoint {
+                                        draft.point = item.point
+                                        if !placeEdited { draft.place = item.place }
+                                        draft.region = item.region
+                                    }
                                 } label: {
                                     Picture(photo: pic, pixels: 180).frame(height: 54)
                                         .clipShape(.rect(cornerRadius: 8))
-                                        .overlay { if draft.photos == [pic] { RoundedRectangle(cornerRadius: 8).stroke(.blue, lineWidth: 3) } }
+                                        .overlay(alignment: .topTrailing) {
+                                            if draft.photos == [pic] {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .symbolRenderingMode(.palette)
+                                                    .foregroundStyle(.white, Color(uiColor: Palette.indigo))
+                                                    .background(.white, in: Circle()).padding(3)
+                                            }
+                                        }
                                 }.buttonStyle(.plain)
+                                .accessibilityLabel(item.place)
+                                .accessibilityAddTraits(draft.photos == [pic] ? .isSelected : [])
                             }
                         }
                     }
@@ -73,58 +87,77 @@ struct Editor: View {
                 TextField("给这段回忆起个名字", text: $draft.title)
                 DatePicker("时间", selection: Binding(get: { draft.date ?? Date() }, set: { draft.date = $0 }),
                            displayedComponents: [.date, .hourAndMinute])
-                TextField("地点名称", text: $draft.place)
-                Button { picking = true } label: {
-                    Label(draft.point == nil ? "在地图上标记地点" : "调整地图位置", systemImage: "mappin.and.ellipse")
+            }
+            .disabled(readingMetadata)
+            Section {
+                TextField("地点名称", text: Binding(get: { draft.place }, set: {
+                    placeEdited = true
+                    draft.place = $0
+                }))
+                LocateButton(location: location) { point in
+                    setPoint(point)
+                    Task { await lookup(point) }
+                }
+                Button { location.cancel(); picking = true } label: {
+                    Label(draft.point == nil ? "在地图上选点" : "在地图上调整位置", systemImage: "map")
+                        .frame(minHeight: 44)
                 }
                 if let point = draft.point {
-                    Text(String(format: "%.5f°, %.5f°", point.lat, point.lon))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            } footer: { Text("没有坐标的回忆会保留在时光和待整理中。") }
-            .disabled(readingMetadata)
-            if let point = draft.point {
-                Section {
-                    if let region = draft.region { Text(region.path) }
-                    Button("用坐标查询所在城市") {
-                        Task { await lookup(point) }
+                    if let region = draft.region, !region.path.isEmpty {
+                        Label(region.path, systemImage: "mappin.and.ellipse").font(.subheadline)
+                    } else {
+                        Button("识别所在城市", systemImage: "building.2") {
+                            location.cancel()
+                            Task { await lookup(point) }
+                        }
                     }
-                } footer: {
-                    Text("点按后使用 Apple 地理编码服务查询这个坐标，保存后计入地区统计。")
+                    Button("移除定位", systemImage: "location.slash", role: .destructive) {
+                        location.cancel()
+                        manualPoint = true
+                        draft.point = nil
+                        draft.region = nil
+                    }
                 }
+            } header: { Text("地点") }
+            footer: {
+                Text("使用当前位置或识别城市时，会向 Apple 查询地名。也可以只填地点名称。")
             }
+            .disabled(readingMetadata)
             Section("故事") {
                 TextField("有什么想留给以后的自己？", text: $draft.note, axis: .vertical)
                     .lineLimit(5...12)
             }
         }
+        .journalBackground()
+        .onDisappear { location.cancel() }
         .task(id: selection) {
+            location.cancel()
+            readingMetadata = false
             guard original == nil, !journal.demo, let first = selection.first else { return }
             requiresCopy = selection.contains { asset(for: $0) == nil }
             if requiresCopy { keep = true }
-            draft.region = nil
+            if !manualPoint { draft.region = nil }
             if let item = asset(for: first) {
                 readingMetadata = false
                 draft.date = item.creationDate ?? Date()
-                draft.point = item.location.map { Point($0.coordinate) }
+                if !manualPoint { draft.point = item.location.map { Point($0.coordinate) } }
             } else {
                 readingMetadata = true
                 draft.date = Date()
-                draft.point = nil
+                if !manualPoint { draft.point = nil }
                 let bytes = try? await first.loadTransferable(type: Data.self)
                 guard !Task.isCancelled else { return }
                 if let bytes {
                     let info = PhotoMetadata(data: bytes)
                     draft.date = info.date ?? Date()
-                    draft.point = info.point
+                    if !manualPoint { draft.point = info.point }
                 }
                 readingMetadata = false
             }
         }
         .sheet(isPresented: $picking) {
             LocationEditor(point: Binding(get: { draft.point }, set: {
-                draft.point = $0
-                draft.region = nil
+                if let point = $0 { setPoint(point) }
             }))
         }
         .navigationTitle(original == nil ? "新建回忆" : "编辑回忆")
@@ -137,13 +170,20 @@ struct Editor: View {
                 if working { ProgressView() }
                 else {
                     Button("保存") { Task { await commit() } }
-                        .disabled((selection.isEmpty && draft.photos.isEmpty) || journal.busy || readingMetadata)
+                        .disabled((selection.isEmpty && draft.photos.isEmpty) || journal.busy || readingMetadata || location.busy)
                 }
             }
         }
-        .alert("旧时光", isPresented: Binding(get: { warning != nil }, set: { if !$0 { warning = nil } })) {
+        .alert("提示", isPresented: Binding(get: { warning != nil }, set: { if !$0 { warning = nil } })) {
             Button("好") { warning = nil }
         } message: { Text(warning ?? "") }
+    }
+
+    private func setPoint(_ point: Point) {
+        manualPoint = true
+        if !placeEdited && draft.point != point { draft.place = "" }
+        draft.point = point
+        draft.region = nil
     }
 
     @MainActor private func lookup(_ point: Point) async {
@@ -152,11 +192,12 @@ struct Editor: View {
         do {
             let location = CLLocation(latitude: point.lat, longitude: point.lon)
             let marks = try await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "zh_CN"))
+            guard draft.point == point else { return }
             guard let mark = marks.first else { warning = "未能识别这个位置。"; return }
             draft.region = RegionName(country: mark.country ?? "", province: mark.administrativeArea ?? "",
                                       city: mark.locality ?? mark.subAdministrativeArea ?? "")
             if draft.place.isEmpty { draft.place = mark.name ?? mark.locality ?? "" }
-        } catch { warning = "地点查询失败。\(error.localizedDescription)" }
+        } catch { warning = "位置已标记，暂时无法识别地名，可以手动填写。" }
     }
 
     @MainActor private func commit() async {
@@ -198,6 +239,7 @@ struct LocationEditor: View {
     @Binding var point: Point?
     @Environment(\.dismiss) var dismiss
     @State private var camera: MapCameraPosition
+    @StateObject private var locator = CurrentLocation()
     @State private var center: CLLocationCoordinate2D
     @State private var query = ""
     @State private var results: [MKMapItem] = []
@@ -219,7 +261,7 @@ struct LocationEditor: View {
                 .onMapCameraChange(frequency: .continuous) { center = $0.camera.centerCoordinate }
                 .overlay {
                     Image(systemName: "mappin.circle.fill").font(.system(size: 38))
-                        .foregroundStyle(.red, .white).shadow(radius: 3).offset(y: -19).allowsHitTesting(false)
+                        .foregroundStyle(.white, Color(uiColor: Palette.indigo)).shadow(radius: 3).offset(y: -19).allowsHitTesting(false)
                 }
                 .safeAreaInset(edge: .top) {
                     VStack(spacing: 0) {
@@ -230,8 +272,8 @@ struct LocationEditor: View {
                                 .onSubmit { search() }
                                 .onChange(of: query) { resetResults() }
                             if finding { ProgressView() }
-                            else { Button("搜索") { search() }.disabled(query.isEmpty) }
-                        }.padding(12)
+                            else { Button("搜索") { search() }.frame(minWidth: 44, minHeight: 44).disabled(query.isEmpty) }
+                        }.padding(.horizontal, 12).frame(minHeight: 52)
                         if noMatches {
                             Text("未找到地点，请检查网络或更换关键词").font(.caption).padding(.bottom, 12)
                         }
@@ -239,6 +281,7 @@ struct LocationEditor: View {
                             let item = results[i]
                             Divider()
                             Button {
+                                locator.cancel()
                                 let location = item.placemark.coordinate
                                 center = location
                                 camera = .region(.init(center: location, latitudinalMeters: 900, longitudinalMeters: 900))
@@ -251,13 +294,26 @@ struct LocationEditor: View {
                                 }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
                             }.buttonStyle(.plain)
                         }
-                    }.background(.regularMaterial, in: .rect(cornerRadius: 18)).padding(10)
+                    }.background(Palette.paper, in: .rect(cornerRadius: 12))
+                        .shadow(color: .black.opacity(0.12), radius: 6, y: 2).padding(12)
                 }
+                .safeAreaInset(edge: .bottom) {
+                    LocateButton(location: locator) { point in
+                        resetResults()
+                        query = ""
+                        center = point.coordinate
+                        camera = .region(.init(center: center, latitudinalMeters: 800, longitudinalMeters: 800))
+                    }
+                    .font(.headline).padding(.horizontal, 18).padding(.vertical, 4)
+                    .background(Palette.card, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                    .padding(.bottom, 12)
+                }
+                .onDisappear { locator.cancel() }
                 .navigationTitle("将地图移到标记下方").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("确定") { point = Point(center); dismiss() }
+                        Button("选定") { point = Point(center); dismiss() }.disabled(locator.busy)
                     }
                 }
         }
@@ -283,5 +339,39 @@ struct LocationEditor: View {
             noMatches = results.isEmpty
             finding = false
         }
+    }
+}
+
+private struct LocateButton: View {
+    @ObservedObject var location: CurrentLocation
+    @Environment(\.openURL) private var openURL
+    let use: (Point) -> Void
+
+    var body: some View {
+        Button {
+            location.busy ? location.cancel() : location.request(use)
+        } label: {
+            HStack {
+                if location.busy {
+                    ProgressView()
+                    Text("定位中…")
+                    Spacer()
+                    Text("取消")
+                } else {
+                    Label("使用当前位置", systemImage: "location.fill")
+                }
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }
+
+        .alert("未能定位", isPresented: Binding(get: { location.error != nil }, set: {
+            if !$0 { location.error = nil }
+        })) {
+            if location.needsSettings {
+                Button("打开设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            }
+            Button("知道了", role: .cancel) {}
+        } message: { Text(location.error ?? "") }
     }
 }

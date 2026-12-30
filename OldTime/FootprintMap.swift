@@ -36,7 +36,7 @@ final class PrintView: MKAnnotationView {
         addSubview(imageBox)
         count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .bold)
         count.textColor = .white
-        count.backgroundColor = .systemBlue
+        count.backgroundColor = Palette.indigo
         count.layer.cornerRadius = 10
         count.layer.borderWidth = 1.5
         count.layer.borderColor = UIColor.white.cgColor
@@ -76,7 +76,7 @@ final class PrintView: MKAnnotationView {
         guard active != highlightedPin || !animated else { return }
         highlightedPin = active
         zPriority = active ? .max : .defaultUnselected
-        backgroundColor = active ? .systemBlue : .white
+        backgroundColor = active ? UIColor(Palette.accent) : .white
         let apply = { self.transform = active ? CGAffineTransform(scaleX: 1.22, y: 1.22) : .identity }
         if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.72,
@@ -93,6 +93,7 @@ struct FootprintMap: UIViewRepresentable {
     let selected: String?
     let camera: UUID
     let focus: Bool
+    let topInset: CGFloat
     let choose: (Visit) -> Void
     let group: ([Visit]) -> Void
 
@@ -167,7 +168,7 @@ struct FootprintMap: UIViewRepresentable {
                 rect = rect.union(MKMapRect(x: m.x - extra, y: m.y - extra,
                                            width: extra * 2, height: extra * 2))
             }
-            map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 152, left: 52, bottom: 52, right: 52),
+            map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: parent.topInset + 130, left: 52, bottom: 52, right: 52),
                                   animated: animated)
         }
 

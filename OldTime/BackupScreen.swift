@@ -20,25 +20,30 @@ struct BackupScreen: View {
         }).count
         List {
             Section {
-                LabeledContent("手动记录、已编辑或已珍藏", value: "\(entries.count) 条")
-                LabeledContent("独立保存的照片", value: "\(copies) 张")
-                LabeledContent("仅引用系统相册", value: "\(photos.count - copies) 张")
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("\(entries.count) 段回忆", systemImage: "externaldrive.fill")
+                        .font(.title2.bold()).foregroundStyle(Palette.accent)
+                    Text("包含手动记录、编辑过或珍藏的回忆").font(.subheadline)
+                    Text("\(copies) 张独立照片 · \(photos.count - copies) 张相册引用")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }.padding(.vertical, 10)
             } header: { Text("备份范围") }
             footer: {
                 Text("仅引用的照片只保存相册标识。换机、删除原图或收回权限后，可能无法显示。未编辑的自动足迹可重新扫描生成。")
             }
             Section {
                 Button { export(entries) } label: {
-                    Label("导出备份到文件", systemImage: "square.and.arrow.up")
+                    Label("导出备份到文件", systemImage: "arrow.up.doc").frame(minHeight: 44)
                 }.disabled(entries.isEmpty)
                 Button { importing = true } label: {
-                    Label("从文件恢复", systemImage: "square.and.arrow.down")
+                    Label("从文件恢复", systemImage: "arrow.down.doc").frame(minHeight: 44)
                 }
             } footer: {
                 Text("备份包含故事、位置和独立保存的照片，未加密。建议保存到“我的 iPhone”或自己的移动硬盘。")
             }
             if working { ProgressView("正在处理备份…") }
         }
+        .journalBackground()
         .disabled(working || journal.busy)
         .navigationTitle("本地备份与恢复").navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(working)
@@ -90,7 +95,7 @@ struct BackupScreen: View {
 
     private func export(_ entries: [Visit]) {
         working = true
-        let name = "OldTime-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).otbackup"
+        let name = "realme-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).otbackup"
         let url = FileManager.default.temporaryDirectory.appending(path: name)
         Task {
             defer { working = false }
