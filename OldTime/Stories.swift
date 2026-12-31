@@ -59,7 +59,7 @@ private struct MemoryRows: View {
                 } else {
                     NavigationLink(value: item) { row(item) }
                         .swipeActions(edge: .leading) {
-                            Button(item.favorite ? "取消珍藏" : "珍藏", systemImage: item.favorite ? "heart.slash" : "heart.fill") {
+                            Button(item.favorite ? "取消珍藏" : "珍藏", systemImage: item.favorite ? "star.slash" : "star.fill") {
                                 Task {
                                     if await journal.toggleFavorite(item) { favoriteChange += 1 }
                                 }
@@ -77,7 +77,7 @@ private struct MemoryRows: View {
         .overlay {
             if items.isEmpty {
                 ContentUnavailableView(title == "珍藏" ? "还没有珍藏" : "没有找到回忆",
-                                       systemImage: title == "珍藏" ? "heart" : "photo.on.rectangle")
+                                       systemImage: title == "珍藏" ? "star" : "photo.on.rectangle")
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -132,7 +132,7 @@ private struct MemoryRows: View {
                 HStack(spacing: 6) {
                     Text(item.heading).font(.headline).lineLimit(2)
                     if item.favorite {
-                        Image(systemName: "heart.fill").font(.caption).foregroundStyle(Palette.accent)
+                        Image(systemName: "star.fill").font(.caption).foregroundStyle(Palette.accent)
                             .transition(reduce ? .identity : .scale.combined(with: .opacity))
                             .accessibilityLabel("已珍藏")
                     }
@@ -201,7 +201,7 @@ struct StoryDetail: View {
                 Button {
                     Task { await journal.toggleFavorite(item) }
                 } label: {
-                    Image(systemName: item.favorite ? "heart.fill" : "heart")
+                    Image(systemName: item.favorite ? "star.fill" : "star")
                         .foregroundStyle(Palette.accent)
                         .symbolEffect(.bounce, value: !reduce && item.favorite)
                 }.disabled(journal.busy).accessibilityLabel(item.favorite ? "取消珍藏" : "珍藏")

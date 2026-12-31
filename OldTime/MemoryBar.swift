@@ -7,8 +7,8 @@ struct MemoryBar: View {
         var symbol: String {
             switch self {
             case .map: "map"
-            case .timeline: "clock"
-            case .favorites: "heart"
+            case .timeline: "photo.stack"
+            case .favorites: "star"
             }
         }
     }

@@ -363,7 +363,7 @@ struct Atlas: View {
                 withAnimation(motion) { show(route) }
             }
             .contextMenu {
-                Button(current.favorite ? "取消珍藏" : "珍藏", systemImage: current.favorite ? "heart.slash" : "heart") {
+                Button(current.favorite ? "取消珍藏" : "珍藏", systemImage: current.favorite ? "star.slash" : "star") {
                     Task { await journal.toggleFavorite(current) }
                 }.disabled(journal.busy)
                 Button("查看故事", systemImage: "book") { panel = .detail(current) }
