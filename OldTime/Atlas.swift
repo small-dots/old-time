@@ -17,6 +17,7 @@ enum Panel: Identifiable {
 struct Atlas: View {
     @Environment(Journal.self) var journal
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @AppStorage("atlasTheme") private var theme = AtlasTheme.indigo
     @State private var panel: Panel?
     @State private var selected: String?
     @State private var year: Int?
@@ -129,7 +130,7 @@ struct Atlas: View {
             let height = min(318, geo.size.height * 0.44)
             let dockHeight = traveling ? min(284, geo.size.height * 0.46) : min(height, max(114, (compact ? 114 : height) - drag))
             ZStack(alignment: .bottom) {
-                FootprintMap(visits: items, version: revision, year: year, cumulative: cumulative, selected: selected,
+                FootprintMap(theme: theme, visits: items, version: revision, year: year, cumulative: cumulative, selected: selected,
                              camera: camera, focus: focus, topInset: geo.safeAreaInsets.top, choose: choose,
                              group: { panel = .list("这里的回忆", $0) })
                     .padding(.bottom, dockHeight - 10)
@@ -149,7 +150,9 @@ struct Atlas: View {
                 }
             }
         }
-        .overlay(alignment: .top) { mapTools }
+        .overlay(alignment: .top) {
+            mapTools.environment(\.colorScheme, theme == .mist ? .light : .dark)
+        }
         .background(Palette.paper.ignoresSafeArea())
         .task { refresh(reset: true) }
         .task(id: playing) {
@@ -339,7 +342,7 @@ struct Atlas: View {
     }
 
     private var mapTools: some View {
-        AtlasHeader(demo: journal.demo, hasAnniversary: !anniversaries.isEmpty,
+        AtlasHeader(theme: $theme, demo: journal.demo, hasAnniversary: !anniversaries.isEmpty,
                     year: year, years: years, exitDemo: {
             playing = false
             journal.ready = false

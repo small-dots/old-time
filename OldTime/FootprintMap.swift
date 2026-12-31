@@ -1,6 +1,79 @@
 import SwiftUI
 import MapKit
 
+enum AtlasTheme: String, CaseIterable {
+    case indigo, mist, aerial
+
+    var title: String {
+        switch self {
+        case .indigo: "靛蓝夜幕"
+        case .mist: "薄雾青瓷"
+        case .aerial: "卫星影像"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .indigo: "moon.stars"
+        case .mist: "cloud.fog"
+        case .aerial: "globe.asia.australia"
+        }
+    }
+
+    @MainActor func apply(to map: MKMapView) {
+        map.removeOverlays(map.overlays.filter { $0 is AtlasPaper })
+        map.overrideUserInterfaceStyle = self == .mist ? .light : .dark
+        if self == .aerial {
+            let style = MKHybridMapConfiguration(elevationStyle: .flat)
+            style.pointOfInterestFilter = .excludingAll
+            map.preferredConfiguration = style
+        } else {
+            let style = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+            style.pointOfInterestFilter = .excludingAll
+            map.preferredConfiguration = style
+            map.addOverlay(AtlasPaper(night: self == .indigo), level: .aboveRoads)
+        }
+    }
+}
+
+// Draw the wash below place names and pins. The registration marks share
+// the map's projected coordinates so they move with the streets.
+private final class AtlasPaper: NSObject, MKOverlay {
+    let coordinate = CLLocationCoordinate2D(latitude: 0, longitude: 0)
+    let boundingMapRect = MKMapRect.world
+    let night: Bool
+    init(night: Bool) { self.night = night }
+}
+
+private final class PaperRenderer: MKOverlayRenderer {
+    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in ctx: CGContext) {
+        guard let paper = overlay as? AtlasPaper, zoomScale > 0 else { return }
+        let area = rect(for: mapRect)
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.clip(to: area)
+        if paper.night {
+            ctx.setFillColor(red: 0.12, green: 0.16, blue: 0.40, alpha: 0.40)
+            ctx.setStrokeColor(red: 0.79, green: 0.85, blue: 1, alpha: 0.26)
+        } else {
+            ctx.setFillColor(red: 0.56, green: 0.83, blue: 0.80, alpha: 0.23)
+            ctx.setStrokeColor(red: 0.13, green: 0.35, blue: 0.39, alpha: 0.22)
+        }
+        ctx.fill(area)
+        let spacing = pow(2, round(log2(104 / zoomScale)))
+        let r = 2.6 / zoomScale
+        ctx.setLineWidth(0.8 / zoomScale)
+        for x in stride(from: floor(area.minX / spacing) * spacing, through: area.maxX + r, by: spacing) {
+            for y in stride(from: floor(area.minY / spacing) * spacing, through: area.maxY + r, by: spacing) {
+                ctx.move(to: CGPoint(x: x-r, y: y))
+                ctx.addLine(to: CGPoint(x: x+r, y: y))
+                ctx.move(to: CGPoint(x: x, y: y-r))
+                ctx.addLine(to: CGPoint(x: x, y: y+r))
+            }
+        }
+        ctx.strokePath()
+    }
+}
+
 final class VisitPin: NSObject, MKAnnotation {
     let item: Visit
     let coordinate: CLLocationCoordinate2D
@@ -12,6 +85,7 @@ final class VisitPin: NSObject, MKAnnotation {
 }
 
 final class PrintView: MKAnnotationView {
+    private let anchor = UIView()
     private let imageBox = UIImageView()
     private let count = UILabel()
     private var load: Task<Void, Never>?
@@ -20,7 +94,14 @@ final class PrintView: MKAnnotationView {
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         bounds.size = CGSize(width: 54, height: 54)
-        centerOffset = CGPoint(x: 0, y: -27)
+        centerOffset = CGPoint(x: 0, y: -36)
+        anchor.frame = CGRect(x: 23, y: 59, width: 8, height: 8)
+        anchor.backgroundColor = .white
+        anchor.layer.cornerRadius = 4
+        anchor.layer.borderWidth = 1.5
+        anchor.layer.borderColor = Palette.indigo.cgColor
+        anchor.isUserInteractionEnabled = false
+        addSubview(anchor)
         layer.cornerRadius = 15
         layer.cornerCurve = .continuous
         layer.shadowOpacity = 0.27
@@ -82,8 +163,24 @@ final class PrintView: MKAnnotationView {
         guard active != highlightedPin || !animated else { return }
         highlightedPin = active
         zPriority = active ? .max : .defaultUnselected
-        backgroundColor = active ? UIColor(Palette.accent) : .white
-        let apply = { self.transform = active ? CGAffineTransform(scaleX: 1.22, y: 1.22) : .identity }
+        let tint = UIColor(Palette.accent)
+        backgroundColor = active ? tint : .white
+        layer.shadowColor = active ? Palette.indigo.cgColor : UIColor.black.cgColor
+        layer.shadowOpacity = active ? 0.65 : 0.28
+        layer.shadowRadius = active ? 10 : 5
+        anchor.layer.borderColor = active ? UIColor.white.cgColor : Palette.indigo.cgColor
+        anchor.backgroundColor = active ? Palette.indigo : .white
+        anchor.layer.shadowColor = tint.cgColor
+        anchor.layer.shadowRadius = 0
+        anchor.layer.shadowOffset = .zero
+        anchor.layer.shadowOpacity = active ? 0.32 : 0
+        anchor.layer.shadowPath = UIBezierPath(ovalIn: anchor.bounds.insetBy(dx: -6, dy: -6)).cgPath
+        let apply = {
+            // Keep the dot at the exact coordinate while scaling the photo above it.
+            let scale: CGFloat = active ? 1.18 : 1
+            self.transform = CGAffineTransform(translationX: 0, y: self.centerOffset.y * (scale - 1))
+                .scaledBy(x: scale, y: scale)
+        }
         if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.72,
                            initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: apply)
@@ -92,6 +189,7 @@ final class PrintView: MKAnnotationView {
 }
 
 struct FootprintMap: UIViewRepresentable {
+    let theme: AtlasTheme
     let visits: [Visit]
     let version: UUID
     let year: Int?
@@ -107,13 +205,11 @@ struct FootprintMap: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
-        let configuration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        configuration.pointOfInterestFilter = .excludingAll
-        map.preferredConfiguration = configuration
         map.showsCompass = false
         map.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)
         map.isRotateEnabled = false
         map.delegate = context.coordinator
+        theme.apply(to: map)
         map.register(PrintView.self, forAnnotationViewWithReuseIdentifier: "visit")
         map.register(PrintView.self, forAnnotationViewWithReuseIdentifier: "group")
         return map
@@ -123,6 +219,7 @@ struct FootprintMap: UIViewRepresentable {
         let model = context.coordinator
         let old = model.parent
         model.parent = self
+        if old.theme != theme { theme.apply(to: map) }
         let changed = model.version != version || old.year != year || old.cumulative != cumulative
         if changed {
             model.version = version
@@ -167,6 +264,10 @@ struct FootprintMap: UIViewRepresentable {
         var pins: [String: VisitPin] = [:]
         private let clusters = NSHashTable<PrintView>.weakObjects()
         init(_ parent: FootprintMap) { self.parent = parent }
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            PaperRenderer(overlay: overlay)
+        }
 
         func fit(_ annotations: [VisitPin], on map: MKMapView, animated: Bool) {
             var rect = MKMapRect.null

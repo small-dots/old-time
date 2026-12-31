@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AtlasHeader: View {
+    @Binding var theme: AtlasTheme
     let demo: Bool
     let hasAnniversary: Bool
     let year: Int?
@@ -21,7 +22,11 @@ struct AtlasHeader: View {
                 if demo {
                     separator
                     Button(action: exitDemo) {
-                        Text("退出示例").font(.system(size: 14, weight: .medium))
+                        ViewThatFits(in: .horizontal) {
+                            Text("退出示例").fixedSize()
+                            Text("退出").fixedSize()
+                            Image(systemName: "xmark")
+                        }.font(.system(size: 14, weight: .medium))
                             .padding(.horizontal, 10).frame(height: 44).contentShape(Rectangle())
                     }
                 } else if hasAnniversary {
@@ -35,6 +40,20 @@ struct AtlasHeader: View {
             Spacer(minLength: 0)
 
             HStack(spacing: 0) {
+                Menu {
+                    Picker("地图主题", selection: $theme) {
+                        ForEach(AtlasTheme.allCases, id: \.self) { option in
+                            Label(option.title, systemImage: option.symbol).tag(option)
+                        }
+                    }.pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "square.3.layers.3d")
+                        .font(.system(size: 19, weight: .medium))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .menuIndicator(.hidden)
+                .accessibilityLabel("地图主题").accessibilityValue(theme.title)
+                separator
                 tool("足迹统计", "chart.bar.xaxis", action: statistics)
                 separator
                 Menu {
